@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ckb" dir="rtl">
-<script src="/zoom.js" defer></script><head>
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Astera Store</title>
@@ -73,12 +73,7 @@ textarea{min-height:80px}
 .fab{position:fixed;bottom:14px;left:14px;width:54px;height:54px;border-radius:50%;background:#25d366;display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.35);z-index:8}
 .fab svg{width:28px;height:28px;fill:#fff}
 </style>
-<link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#14213d">
-<link rel="apple-touch-icon" href="/icon-192.png">
-<script>
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
-</script></head>
+</head>
 <body>
 <header>
   <button class="menu" id="menuBtn" aria-label="menu">☰</button>
@@ -116,7 +111,20 @@ var EMO={tech:"📱",cloth:"👕",beauty:"🧴"};
 var items=[],loaded=false,loadErr=false,cat="all",view="home",cur=null,newImgs=[],editId=null,gi=0,authed=false,taps=0,tapT=null;
 var app=document.getElementById("app");
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function wa(p){return "https://wa.me/"+PHONE+"?text="+encodeURIComponent("سڵاو، دەمەوێت ئەم کالایە بکڕم: "+p.name)}
+function productUrl(p){return window.location.origin+window.location.pathname+"?product="+encodeURIComponent(p.id)}
+function wa(p){var msg="سڵاو، دەمەوێت ئەم کالایە بکڕم: "+p.name+"\nنرخ: "+(p.ccy==="IQD"?Number(p.price).toLocaleString("en-US")+" دینار":"$ "+p.price)+"\nلینکی کاڵا: "+productUrl(p);return "https://wa.me/"+PHONE+"?text="+encodeURIComponent(msg)}
+async function shareProduct(p){
+ var msg="سڵاو، دەمەوێت ئەم کالایە بکڕم: "+p.name+"\nنرخ: "+(p.ccy==="IQD"?Number(p.price).toLocaleString("en-US")+" دینار":"$ "+p.price)+"\nلینکی کاڵا: "+productUrl(p);
+ try{
+  var src=p.imgs&&p.imgs[0];
+  if(src&&src.indexOf("data:image/")===0&&navigator.share&&navigator.canShare){
+   var blob=await fetch(src).then(function(r){return r.blob()});
+   var file=new File([blob],"astera-"+String(p.id)+".jpg",{type:blob.type||"image/jpeg"});
+   if(navigator.canShare({files:[file]})){await navigator.share({files:[file],title:p.name,text:msg});return}
+  }
+ }catch(e){if(e&&e.name==="AbortError")return}
+ window.location.href=wa(p);
+}
 function money(p){return p.ccy==="IQD"?'<span dir="rtl">'+esc(Number(p.price).toLocaleString("en-US"))+' دینار</span>':"$ "+esc(p.price)}
 function yt(u){var m=String(u||"").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:""}
 function tg(u){var m=String(u||"").match(/^(?:https?:\/\/)?t\.me\/([A-Za-z]\w{3,})\/(\d+)(?:\?.*)?$/);return m?m[1]+"/"+m[2]:""}
@@ -124,6 +132,8 @@ function badge(p){return p.cond==="used"?'<span class="badge">دەستی دوو<
 function pic(p){return p.imgs&&p.imgs[0]?'<img src="'+p.imgs[0]+'" alt="">':EMO[p.cat]||"📦"}
 db.collection("products").orderBy("createdAt","desc").onSnapshot(function(s){
   items=s.docs.map(function(d){var o=d.data();o.id=d.id;return o});loaded=true;loadErr=false;
+  var requested=new URLSearchParams(window.location.search).get("product");
+  if(requested&&items.some(function(p){return p.id===requested})){view="item";cur=requested;}
   if(view==="home"||view==="item"||view==="admin")render();
 },function(e){loaded=true;loadErr=e&&e.code||true;if(view==="home")render()});
 auth.onAuthStateChanged(function(u){authed=!!u;document.getElementById("lo").style.display=u?"block":"none";if(view==="login"&&u)go("admin");else if(view==="admin"&&!u)go("home")});
@@ -140,10 +150,11 @@ function home(){
  else if(loadErr)h+='<div class="empty">نەتوانرا کالاکان بار بکرێن. ئینتەرنێتەکەت بپشکنە.<br><small style="direction:ltr;display:block">'+esc(loadErr)+'</small></div>';
  else if(!list.length)h+='<div class="empty">هیچ کالایەک نییە</div>';
  else{h+='<div class="grid">';list.forEach(function(p){
-  h+='<div class="card" data-id="'+p.id+'"><div class="ph">'+pic(p)+badge(p)+'</div><div class="info"><h4>'+esc(p.name)+'</h4><div class="price">'+money(p)+'</div></div><a class="btn" href="'+wa(p)+'" target="_blank" rel="noopener">داواکردن لە واتسئەپ</a></div>'});h+="</div>"}
+  h+='<div class="card" data-id="'+p.id+'"><div class="ph">'+pic(p)+badge(p)+'</div><div class="info"><h4>'+esc(p.name)+'</h4><div class="price">'+money(p)+'</div></div><button class="btn" type="button" data-share="'+p.id+'">داواکردن لە واتسئەپ</button></div>'});h+="</div>"}
  app.innerHTML=h;
  app.querySelectorAll(".tab").forEach(function(b){b.onclick=function(){cat=b.dataset.cat;home()}});
- app.querySelectorAll(".card").forEach(function(c){c.onclick=function(e){if(e.target.closest("a"))return;go("item",c.dataset.id)}});
+ app.querySelectorAll(".card").forEach(function(c){c.onclick=function(e){if(e.target.closest("button"))return;go("item",c.dataset.id)}});
+ app.querySelectorAll("[data-share]").forEach(function(b){b.onclick=function(e){e.stopPropagation();var p=items.filter(function(x){return x.id===b.dataset.share})[0];if(p)shareProduct(p)}});
  document.getElementById("seeBtn").onclick=function(e){e.preventDefault();document.getElementById("list").scrollIntoView({behavior:"smooth"})};
 }
 function detail(){
@@ -158,10 +169,11 @@ function detail(){
  if(p.desc)h+='<div class="box"><h3 style="margin:0 0 6px;color:var(--gold)">وەسف</h3><div>'+esc(p.desc).replace(/\n/g,"<br>")+"</div></div>";
  var rows=(p.specs||"").split("\n").filter(function(l){return l.trim()});
  if(rows.length){h+='<div class="box"><h3 style="margin:0 0 6px;color:var(--gold)">زانیاری زیاتر</h3><table>';rows.forEach(function(l){var i=l.indexOf(":");h+=i>0?"<tr><td>"+esc(l.slice(0,i))+"</td><td>"+esc(l.slice(i+1).trim())+"</td></tr>":'<tr><td colspan="2">'+esc(l)+"</td></tr>"});h+="</table></div>"}
- h+='<div class="box" style="display:grid;gap:8px"><a class="btn full" href="'+wa(p)+'" target="_blank" rel="noopener">داواکردن لە واتسئەپ</a><a class="btn full ghost" href="tel:07828996909">پەیوەندی: 07828996909</a></div>';
+ h+='<div class="box" style="display:grid;gap:8px"><button class="btn full" type="button" id="shareProductBtn">داواکردن لە واتسئەپ</button><a class="btn full ghost" href="tel:07828996909">پەیوەندی: 07828996909</a></div>';
  app.innerHTML=h;
  if(tg(p.video)){var sc=document.createElement("script");sc.async=true;sc.src="https://telegram.org/js/telegram-widget.js?22";sc.setAttribute("data-telegram-post",tg(p.video));sc.setAttribute("data-width","100%");document.getElementById("tgv").appendChild(sc)}
  document.getElementById("bk").onclick=function(){go("home")};
+ document.getElementById("shareProductBtn").onclick=function(){shareProduct(p)};
  app.querySelectorAll(".thumbs img").forEach(function(t){t.onclick=function(){gi=+t.dataset.i;detail()}});
 }
 function login(){
