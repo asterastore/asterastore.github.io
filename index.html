@@ -113,6 +113,8 @@ var app=document.getElementById("app");
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function wa(p){return "https://wa.me/"+PHONE+"?text="+encodeURIComponent("سڵاو، دەمەوێت ئەم کالایە بکڕم: "+p.name)}
 function money(p){return p.ccy==="IQD"?'<span dir="rtl">'+esc(Number(p.price).toLocaleString("en-US"))+' دینار</span>':"$ "+esc(p.price)}
+function yt(u){var m=String(u||"").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:""}
+function tg(u){var m=String(u||"").match(/^(?:https?:\/\/)?t\.me\/([A-Za-z]\w{3,})\/(\d+)(?:\?.*)?$/);return m?m[1]+"/"+m[2]:""}
 function badge(p){return p.cond==="used"?'<span class="badge">دەستی دوو</span>':""}
 function pic(p){return p.imgs&&p.imgs[0]?'<img src="'+p.imgs[0]+'" alt="">':EMO[p.cat]||"📦"}
 db.collection("products").orderBy("createdAt","desc").onSnapshot(function(s){
@@ -146,11 +148,14 @@ function detail(){
  var h='<button class="back" id="bk">› گەڕانەوە</button><div class="gal"><div class="ph">'+(imgs.length?'<img src="'+imgs[gi]+'" alt="">':(EMO[p.cat]||"📦"))+badge(p)+"</div>";
  if(imgs.length>1){h+='<div class="thumbs">';imgs.forEach(function(s,i){h+='<img src="'+s+'" data-i="'+i+'" class="'+(i===gi?"on":"")+'" alt="">'});h+="</div>"}
  h+='</div><div class="box"><h1>'+esc(p.name)+'</h1><div class="price">'+money(p)+'</div><div style="margin-top:8px">'+(p.cond==="used"?'<span class="tag">دەستی دوو</span>':'<span class="tag">نوێ</span>')+'<span class="tag cat">'+CATS[p.cat][1]+"</span></div></div>";
+ if(yt(p.video))h+='<div class="box"><iframe src="https://www.youtube.com/embed/'+yt(p.video)+'" title="video" allow="fullscreen; encrypted-media; picture-in-picture" allowfullscreen style="width:100%;aspect-ratio:'+(p.video.indexOf("/shorts/")>0?"9/16":"16/9")+';border:0;border-radius:12px;display:block"></iframe></div>';
+ if(tg(p.video))h+='<div class="box" id="tgv"></div>';
  if(p.desc)h+='<div class="box"><h3 style="margin:0 0 6px;color:var(--gold)">وەسف</h3><div>'+esc(p.desc).replace(/\n/g,"<br>")+"</div></div>";
  var rows=(p.specs||"").split("\n").filter(function(l){return l.trim()});
  if(rows.length){h+='<div class="box"><h3 style="margin:0 0 6px;color:var(--gold)">زانیاری زیاتر</h3><table>';rows.forEach(function(l){var i=l.indexOf(":");h+=i>0?"<tr><td>"+esc(l.slice(0,i))+"</td><td>"+esc(l.slice(i+1).trim())+"</td></tr>":'<tr><td colspan="2">'+esc(l)+"</td></tr>"});h+="</table></div>"}
  h+='<div class="box" style="display:grid;gap:8px"><a class="btn full" href="'+wa(p)+'" target="_blank" rel="noopener">داواکردن لە واتسئەپ</a><a class="btn full ghost" href="tel:07828996909">پەیوەندی: 07828996909</a></div>';
  app.innerHTML=h;
+ if(tg(p.video)){var sc=document.createElement("script");sc.async=true;sc.src="https://telegram.org/js/telegram-widget.js?22";sc.setAttribute("data-telegram-post",tg(p.video));sc.setAttribute("data-width","100%");document.getElementById("tgv").appendChild(sc)}
  document.getElementById("bk").onclick=function(){go("home")};
  app.querySelectorAll(".thumbs img").forEach(function(t){t.onclick=function(){gi=+t.dataset.i;detail()}});
 }
@@ -174,6 +179,7 @@ function admin(){
  h+='<label>جۆری دراو</label><select id="fm"><option value="IQD"'+(e.ccy==="IQD"?" selected":"")+'>دینار (IQD)</option><option value="USD"'+(e.ccy!=="IQD"?" selected":"")+'>دۆلار ($)</option></select>';
  h+='<label>نرخ</label><input id="fp" type="number" inputmode="decimal" placeholder="نرخ بنووسە..." value="'+esc(e.price)+'">';
  h+='<label>وێنەکان (تا ٥ وێنە)</label><div class="up" id="upb">☁️ وێنە هەڵبژێرە</div><input id="ff" type="file" accept="image/*" multiple hidden><div class="prev" id="pv"></div>';
+ h+='<label>لینکی ڤیدیۆ: YouTube یان Telegram (ئارەزوومەندانە)</label><input id="fv" type="url" style="direction:ltr" placeholder="https://youtube.com/shorts/..." value="'+esc(e.video)+'">';
  h+='<label>وەسفی کورت</label><textarea id="fx" placeholder="وەسفێکی کورت بنووسە...">'+esc(e.desc)+'</textarea>';
  h+='<label>زانیاری زیاتر (هەر دێڕێک: ناو: بەها)</label><textarea id="fs" placeholder="براند: Apple&#10;بیرگە: 256GB">'+esc(e.specs)+"</textarea>";
  h+='<div style="margin-top:14px"><button class="btn full" id="sv">'+(editId?"پاشەکەوتکردن":"+ زیادکردن بۆ فرۆشگا")+'</button>'+(editId?'<button class="btn full ghost" id="cn" style="margin-top:8px">هەڵوەشاندنەوە</button>':"")+'</div><div class="msg" id="er"></div></div>';
@@ -197,7 +203,9 @@ function admin(){
  document.getElementById("sv").onclick=function(){
   var n=document.getElementById("fn").value.trim(),pr=document.getElementById("fp").value.trim();
   if(!n||!pr){er.textContent="ناو و نرخ بنووسە";return}
-  var o={name:n,cat:document.getElementById("fc").value,cond:document.getElementById("fd").value,price:pr,ccy:document.getElementById("fm").value,imgs:newImgs.slice(),desc:document.getElementById("fx").value.trim(),specs:document.getElementById("fs").value.trim()};
+  var vd=document.getElementById("fv").value.trim();
+  if(vd&&!yt(vd)&&!tg(vd)){er.textContent="لینکی YouTube یان Telegram دروست نییە";return}
+  var o={video:vd,name:n,cat:document.getElementById("fc").value,cond:document.getElementById("fd").value,price:pr,ccy:document.getElementById("fm").value,imgs:newImgs.slice(),desc:document.getElementById("fx").value.trim(),specs:document.getElementById("fs").value.trim()};
   if(JSON.stringify(o).length>950000){er.textContent="وێنەکان زۆر گەورەن، وێنەی کەمتر هەڵبژێرە";return}
   var btn=document.getElementById("sv");btn.disabled=true;er.textContent="";
   var ref=editId?db.collection("products").doc(editId):db.collection("products").doc();
